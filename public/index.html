@@ -34,6 +34,14 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);fon
 .live-dot{width:6px;height:6px;background:#3B8A1E;border-radius:50%;animation:pulse 2s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 
+/* AUTH USER CHIP */
+.user-chip{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.user-avatar{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#533AB7,#185FA5);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.user-name{font-size:11px;font-weight:600;color:var(--text);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-email{font-size:10px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.logout-btn{padding:4px 10px;font-size:10px;border-radius:6px;border:1px solid #ddd;background:#fff;cursor:pointer;color:#555;font-family:'DM Sans',sans-serif;font-weight:600;transition:all .15s;text-decoration:none;display:inline-block}
+.logout-btn:hover{background:#fef2f2;border-color:#f87171;color:#b91c1c}
+
 /* FILTER BAR */
 .filterbar{
   background:#FAFAFA;border-bottom:1px solid var(--border);
@@ -183,10 +191,20 @@ td.plan{color:#C8C8C8}
       <div class="header-sub" id="headerSub">Enterprise Workspace &nbsp;·&nbsp; FY2026 &nbsp;·&nbsp; Data through April 21, 2026</div>
     </div>
   </div>
-  <div class="tags">
-    <span class="tag tag-q1">Q1: Oct–Dec 2025</span>
-    <span class="tag tag-q2">Q2: Jan–Mar 2026</span>
-    <span class="tag tag-live"><span class="live-dot"></span>Live from PBI</span>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <div class="tags">
+      <span class="tag tag-q1">Q1: Oct–Dec 2025</span>
+      <span class="tag tag-q2">Q2: Jan–Mar 2026</span>
+      <span class="tag tag-live"><span class="live-dot"></span>Live from PBI</span>
+    </div>
+    <div class="user-chip" id="userChip" style="display:none">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <div>
+        <div class="user-name" id="userName"></div>
+        <div class="user-email" id="userEmail"></div>
+      </div>
+      <a class="logout-btn" href="/.auth/logout?post_logout_redirect_uri=/">Sign out</a>
+    </div>
   </div>
 </div>
 
@@ -978,8 +996,44 @@ window.switchCountry = async function() {
   }
 };
 
+// ── AUTH USER INFO ────────────────────────────────────────────────────────
+async function loadUserInfo() {
+  try {
+    const resp = await fetch('/.auth/me');
+    if (!resp.ok) return;
+    const payload = await resp.json();
+    const user    = payload?.clientPrincipal;
+    if (!user) return;
+
+    const nameClaimTypes = ['name', 'preferred_username', 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'];
+    const emailClaimTypes = ['emails', 'email', 'preferred_username', 'upn'];
+
+    function getClaim(types) {
+      for (const t of types) {
+        const c = (user.claims || []).find(x => x.typ === t);
+        if (c?.val) return c.val;
+      }
+      return null;
+    }
+
+    const displayName = getClaim(nameClaimTypes) || user.userDetails || 'User';
+    const email       = getClaim(emailClaimTypes) || user.userDetails || '';
+    const initials    = displayName.split(/[\s@]+/).slice(0,2).map(s=>s[0]?.toUpperCase()||'').join('') || '?';
+
+    document.getElementById('userAvatar').textContent  = initials;
+    document.getElementById('userName').textContent    = displayName;
+    document.getElementById('userEmail').textContent   = email !== displayName ? email : '';
+    document.getElementById('userChip').style.display  = 'flex';
+  } catch(e) {
+    console.warn('Could not load user info:', e.message);
+  }
+}
+
 // ── INIT ──────────────────────────────────────────────────────────────────
 (async () => {
+  // Load authenticated user info from SWA built-in auth
+  loadUserInfo();
+
   try {
     // Try to fetch live Mexico data first (default country)
     const liveMX = await fetchLive('MEXICO');

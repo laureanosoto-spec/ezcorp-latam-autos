@@ -5,14 +5,19 @@ const TENANT_ID     = process.env.AAD_TENANT_ID;
 const CLIENT_ID     = process.env.AAD_CLIENT_ID;
 const CLIENT_SECRET = process.env.AAD_CLIENT_SECRET;
 const DATASET_ID    = '4da96e14-b43c-470d-b4d9-4b8dff4b0ad2';
+const PBI_SCOPE     = 'https://analysis.windows.net/powerbi/api/.default';
 
-async function getToken() {
+// Exchange the user's SWA-issued access token for a Power BI scoped token via OBO.
+// Requires the AAD app to have delegated Dataset.Read.All permission for Power BI.
+async function getPbiToken(userToken) {
   const url  = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`;
   const body = qs.stringify({
-    grant_type:    'client_credentials',
-    client_id:     CLIENT_ID,
-    client_secret: CLIENT_SECRET,
-    scope:         'https://analysis.windows.net/powerbi/api/.default'
+    grant_type:           'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    client_id:             CLIENT_ID,
+    client_secret:         CLIENT_SECRET,
+    assertion:             userToken,
+    scope:                 PBI_SCOPE,
+    requested_token_use:  'on_behalf_of',
   });
   const { data } = await axios.post(url, body);
   return data.access_token;
@@ -25,7 +30,16 @@ module.exports = async function (context, req) {
       context.res = { status: 400, body: { error: 'daxQuery is required' } };
       return;
     }
-    const token = await getToken();
+
+    // Azure Static Web Apps forwards the user's AAD access token automatically
+    // when built-in authentication is enabled.
+    const userToken = req.headers['x-ms-token-aad-access-token'];
+    if (!userToken) {
+      context.res = { status: 401, body: { error: 'Unauthorized' } };
+      return;
+    }
+
+    const token = await getPbiToken(userToken);
     const url   = `https://api.powerbi.com/v1.0/myorg/datasets/${DATASET_ID}/executeQueries`;
     const { data } = await axios.post(
       url,
@@ -39,6 +53,7 @@ module.exports = async function (context, req) {
     };
   } catch (err) {
     context.log.error(err.message);
-    context.res = { status: 500, body: { error: err.message } };
+    const status = err.response?.status === 401 ? 401 : 500;
+    context.res  = { status, body: { error: err.message } };
   }
 };
