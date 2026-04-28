@@ -6,11 +6,20 @@
           "openIdIssuer": "https://login.microsoftonline.com/bb5b0e52-cd66-4985-b05e-06926bc8b556/v2.0",
           "clientIdSettingName": "AAD_CLIENT_ID",
           "clientSecretSettingName": "AAD_CLIENT_SECRET"
+        },
+        "login": {
+          "loginParameters": [
+            "scope=openid profile email offline_access https://analysis.windows.net/powerbi/api/Dataset.Read.All"
+          ]
         }
       }
     }
   },
   "routes": [
+    {
+      "route": "/.auth/*",
+      "allowedRoles": ["anonymous"]
+    },
     {
       "route": "/*",
       "allowedRoles": ["authenticated"]
